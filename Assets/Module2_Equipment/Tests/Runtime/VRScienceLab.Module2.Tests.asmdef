@@ -5,6 +5,7 @@
         "VRScienceLab.Module2.Runtime",
         "Unity.XR.Interaction.Toolkit",
         "Unity.XR.CoreUtils",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Unity.TextMeshPro",

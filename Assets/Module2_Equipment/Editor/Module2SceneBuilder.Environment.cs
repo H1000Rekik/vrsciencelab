@@ -57,7 +57,6 @@ namespace VRScienceLab.Module2.EditorTools
             var detailsModifier = details.gameObject.AddComponent<NavMeshModifier>();
             detailsModifier.ignoreFromBuild = true;
 
-            context.TeleportLayers = ResolveTeleportInteractionLayers();
             BuildRoomShell(context, palette, architecture);
             BuildCeilingLights(palette, architecture);
             BuildMainWorkbench(palette, furniture, details);
@@ -269,7 +268,6 @@ namespace VRScienceLab.Module2.EditorTools
             Transform storage = CreateChild("Storage Cabinets", furniture, Vector3.zero).transform;
             const float depth = 0.55f, unitWidth = 0.9f, lowerHeight = 0.95f, totalHeight = 2.25f;
             float centerX = RoomMinX + depth * 0.5f;
-            float frontX = RoomMinX + depth;
             float[] centersZ = { 0.6f, -0.3f, -1.2f };
             Material[] liquids = { palette.LiquidBlue, palette.LiquidAmber, palette.LiquidGreen, palette.LiquidRed, palette.LiquidClear };
 

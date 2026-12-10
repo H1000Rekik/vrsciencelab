@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.XR.Interaction.Toolkit;
 
 namespace VRScienceLab.Module2.EditorTools
 {
@@ -72,7 +73,7 @@ namespace VRScienceLab.Module2.EditorTools
             public WelcomePanel WelcomePanel;
             public ScientistAvatar Avatar;
             public GameObject XRRig;
-            public int TeleportLayers; // interaction layer mask of the teleport destinations
+            public InteractionLayerMask TeleportLayers; // interaction layers of the teleport destinations (layer 31, "Teleport")
         }
 
         private struct DisplayParts
@@ -100,7 +101,9 @@ namespace VRScienceLab.Module2.EditorTools
             EnsureFolders();
             ProceduralMeshFactory.BeginBuild();
 
-            var context = new BuildContext { Palette = CreateMaterials() };
+            // The teleport layer is resolved once, here: InteractionLayerMask.GetMask("Teleport"), with an
+            // error in the Console when the project has no such interaction layer.
+            var context = new BuildContext { Palette = CreateMaterials(), TeleportLayers = ResolveTeleportInteractionLayers() };
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             ConfigureLighting();
@@ -182,7 +185,7 @@ namespace VRScienceLab.Module2.EditorTools
                 ok = false;
             }
 
-            if (UnityEngine.XR.Interaction.Toolkit.InteractionLayerMask.GetMask(TeleportLayerName) == 0)
+            if (InteractionLayerMask.GetMask(TeleportLayerName) == 0)
             {
                 Debug.LogWarning("[Module 2 validation] Interaction layer 31 is not named 'Teleport' (Project Settings > XR Interaction Toolkit > Interaction Layers). " +
                                  "Build Lab Scene names it when the layer is still empty; teleportation needs it.");

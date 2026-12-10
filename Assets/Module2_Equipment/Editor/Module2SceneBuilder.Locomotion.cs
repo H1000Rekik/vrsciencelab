@@ -51,7 +51,7 @@ namespace VRScienceLab.Module2.EditorTools
         /// Interaction layer mask shared by every teleport destination. The layer must be number 31
         /// and be called "Teleport", which is what the Starter Assets Teleport Interactor selects.
         /// </summary>
-        private static int ResolveTeleportInteractionLayers()
+        private static InteractionLayerMask ResolveTeleportInteractionLayers()
         {
             int mask = InteractionLayerMask.GetMask(TeleportLayerName);
             if (mask == 0 && TryNameTeleportInteractionLayer()) mask = InteractionLayerMask.GetMask(TeleportLayerName);

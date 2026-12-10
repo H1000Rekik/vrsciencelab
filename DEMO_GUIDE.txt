@@ -1,0 +1,288 @@
+VR SCIENCE LAB - MODULE 2
+HOW TO RUN THE PROJECT + DEMONSTRATION CHECKLIST
+================================================================================
+
+This file has two parts:
+
+  PART A  What the student does to get the project running (once per PC).
+  PART B  The checklist to follow in front of the professor: each line says what
+          to do and what must happen. Tick the box when it happens.
+
+Important: the code was checked with the project's simulator, not inside the
+Unity editor. Do PART A at least one day before the session. If a step does not
+give the result written here, see "IF SOMETHING GOES WRONG" at the end of PART A.
+
+
+################################################################################
+PART A - RUN THE PROJECT (student, once per PC, about 30 minutes)
+################################################################################
+
+A1. INSTALL
+    [ ] Install Unity Hub (https://unity.com/download).
+    [ ] In Unity Hub > Installs, install Unity 6000.3.x LTS (written for 6000.3.16f1).
+        Add "Android Build Support" only if you will build for a standalone Quest.
+    [ ] Install Git (https://git-scm.com) if you need to download the project.
+
+A2. GET THE PROJECT
+    On this PC it is already here:
+        C:\Users\XLR8\Desktop\vr\VRScienceLab
+    On another PC:
+        git clone -b vr-mechanics https://github.com/H1000Rekik/vrsciencelab
+
+A3. OPEN IT
+    [ ] Unity Hub > Add > Add project from disk > select the VRScienceLab folder.
+    [ ] Open it. The first import downloads the packages (5 to 10 minutes).
+    [ ] When Unity asks to enable the new Input System backends, click YES.
+        The editor restarts.
+
+A4. SET UP THE PROJECT (menu bar of the Unity editor)
+    [ ] VR Science Lab > Module 2 > Set Up Project
+        (imports the TextMeshPro resources and the XR Interaction Toolkit samples:
+        Starter Assets and the simulators). Accept any dialog it shows.
+    [ ] VR Science Lab > Module 2 > Validate Project Setup
+        EXPECTED in the Console: "Project setup looks complete".
+
+A5. ENABLE THE HEADSET (skip only if you demonstrate without a headset)
+    [ ] Edit > Project Settings > XR Plug-in Management: tick OpenXR on the PC tab
+        (and on the Android tab for a standalone Quest).
+    [ ] In the OpenXR page, add the interaction profile of your controllers
+        (for a Quest: "Oculus Touch Controller Profile").
+    [ ] Same page > Project Validation > Fix All.
+    [ ] Edit > Project Settings > XR Interaction Toolkit > Interaction Layers:
+        layer 31 must be named  Teleport .
+
+A6. BUILD THE SCENE
+    [ ] VR Science Lab > Module 2 > Build Lab Scene
+        EXPECTED: the scene opens, and the Console shows this line with no red error:
+        [Module2] Locomotion check: Move=OK Turn=OK Teleport=OK CharacterController=OK
+        LeftHand=OK RightHand=OK TeleportRay=OK Destinations=4
+    Run this menu again after every "git pull": the scene is generated, not stored.
+
+A7. RUN THE AUTOMATED TESTS
+    [ ] Window > General > Test Runner > PlayMode tab > Run All
+        EXPECTED: 48 tests, all green.
+
+A8. PLAY
+    [ ] With the headset: connect it (Quest Link or SteamVR), then press Play.
+    [ ] Without a headset: press Play. The XR simulator starts by itself
+        (mouse = look, the panel on screen lists the controller keys).
+        Press Enter to begin.
+
+A9. SAVE THE CONFIGURATION (so the professor's PC or a teammate starts from it)
+        git add ProjectSettings Packages Assets
+        git commit -m "Unity project settings, XR configuration and meta files"
+        git push
+
+IF SOMETHING GOES WRONG
+    Red error "'Starter Assets' sample is not imported"
+        -> A4 was skipped. Run Set Up Project, then Build Lab Scene again.
+    The Locomotion check line shows MISSING
+        -> same cause and same fix.
+    The teleport arc is always red
+        -> layer 31 is not named Teleport (A5). Fix it, then Build Lab Scene again.
+    Pink objects, or texts missing
+        -> run Set Up Project, then Build Lab Scene again.
+    Keys F1-F12 do nothing
+        -> Edit > Project Settings > Player > Active Input Handling = "Both".
+    The robot does not move ("not on a NavMesh")
+        -> VR Science Lab > Module 2 > Bake NavMesh, then save the scene.
+    The test LabScene_TeleportingToAnAnchorMovesAndTurnsTheUser is red
+        -> teleport by hand in Play mode (B3 below). If that works, the mechanic is
+           fine; keep the error message of the test to have it corrected.
+    Nothing changed after a git pull
+        -> Build Lab Scene again.
+
+
+################################################################################
+PART B - CHECKLIST FOR THE PROFESSOR (about 10 minutes, with the headset)
+################################################################################
+
+CONTROLS (Starter Assets rig)
+    Left stick ............ walk
+    Right stick left/right  turn by 45 degrees
+    Right stick forward ... aim the teleport arc; release to teleport
+    Grip .................. grab an object, press an instrument button, open a door
+    Trigger ............... click a button on a screen
+
+Start position: in front of the main workbench. From left to right on the bench:
+weights and red ball, digital scale, tube stand, heating station (hot plate + timer),
+thermometer, sample tray. Storage cabinet: left wall. Three screens: behind the bench.
+
+--------------------------------------------------------------------------------
+B0. BEFORE PRESSING PLAY (30 seconds, in the editor)
+--------------------------------------------------------------------------------
+    [ ] Test Runner > PlayMode > Run All ................ 48 green tests
+    [ ] Console after Build Lab Scene ................... the "Locomotion check"
+                                                          line with OK everywhere
+    [ ] Press Play, put the headset on, click BEGIN SESSION on the centre screen
+        (Trigger) ....................................... the welcome screen is
+                                                          replaced by the summary
+
+--------------------------------------------------------------------------------
+B1. LOCOMOTION                                                    REQUIRED MECHANIC
+--------------------------------------------------------------------------------
+    [ ] Push the left stick ............................. you walk smoothly
+    [ ] Push the right stick left, then right ........... you turn in steps of 45
+    [ ] Walk straight into the workbench ................ you are stopped, you do
+                                                          not pass through it
+    [ ] Walk toward a wall ............................... same, you are stopped
+
+--------------------------------------------------------------------------------
+B2. TELEPORTATION - AREA                                          REQUIRED MECHANIC
+--------------------------------------------------------------------------------
+    [ ] Push the right stick forward and aim at the
+        open floor in the middle of the room ............ the arc is shown as valid
+    [ ] Release the stick ................................ you are moved to that
+                                                          spot, still looking the
+                                                          same way
+    [ ] Aim at the workbench top, then at a wall ........ the arc is invalid (red);
+                                                          releasing does nothing
+
+--------------------------------------------------------------------------------
+B3. TELEPORTATION - ANCHORS                                       REQUIRED MECHANIC
+--------------------------------------------------------------------------------
+    Three cyan discs are drawn on the floor.
+    [ ] Aim at the disc in front of the storage cabinet
+        (left wall) and release ......................... you land on the disc,
+                                                          FACING the cabinet
+    [ ] Aim at the disc in front of the digital scale ... you land on it, facing
+                                                          the scale
+    [ ] Aim at the disc in front of the heating station . you land on it, facing
+                                                          the station
+
+--------------------------------------------------------------------------------
+B4. GRAB                                                          REQUIRED MECHANIC
+--------------------------------------------------------------------------------
+    [ ] Point at the 250 g brass weight, hold Grip ...... it comes into the hand
+                                                          and follows it
+    [ ] Release it above the bench ....................... it falls and rests on
+                                                          the bench
+    [ ] Grab the red ball, release it from high up ...... it falls and bounces
+    [ ] Grab the ball and throw it ....................... it leaves the hand with
+                                                          the hand's speed
+    [ ] Grab a beaker from the sample tray (right) ...... same behaviour
+
+--------------------------------------------------------------------------------
+B5. SOCKET                                                        REQUIRED MECHANIC
+--------------------------------------------------------------------------------
+    Tube stand on the bench, between the scale and the heating station:
+    one test tube in the first hole, the second hole empty.
+    [ ] Grab the test tube (Grip) ........................ it leaves its hole
+    [ ] Hold it over the empty hole ...................... a preview of the tube
+                                                          appears in the hole
+    [ ] Release ........................................... the tube snaps into the
+                                                          hole, upright, and stays
+    [ ] Grab it again and put it back in the first hole .. same result
+    [ ] Hold a beaker over a hole and release ............ it is refused and falls
+                                                          (holes accept test
+                                                          tubes only)
+    Six-hole rack in the storage cabinet (teleport to the cabinet disc first):
+    [ ] Grip on a cabinet door ........................... both doors swing open
+    [ ] Look at the rack on the middle shelf ............. 5 tubes, label "5 / 6"
+    [ ] Take a tube out .................................. label shows "4 / 6"
+    [ ] Release it over the empty sixth hole ............. it snaps in, "5 / 6"
+
+--------------------------------------------------------------------------------
+B6. THE INSTRUMENTS (the content of the module)
+--------------------------------------------------------------------------------
+    Digital scale
+    [ ] Press POWER (Grip on the button) ................. display "0.0 g", READING
+    [ ] Put the 250 g weight on the pan .................. "250.0 g", the ring
+                                                          around the pan lights up
+    [ ] Press TARE ........................................ "0.0 g", READING (TARE)
+    [ ] Add the 100 g weight ............................. "100.0 g"
+    Heating station - hot plate
+    [ ] Press ON .......................................... HEATING, temperature
+                                                          rises 10 degrees per
+                                                          second from 20.0, the
+                                                          plate glows
+    [ ] Press OFF ......................................... OFF (COOLING), it falls
+                                                          5 degrees per second
+    [ ] Leave it ON about 30 s (optional) ................ stops at 300.0, MAX TEMP
+    Heating station - timer
+    [ ] Press START, then PAUSE, then START .............. time runs, holds, runs
+                                                          again from the same value
+    [ ] Press RESET ....................................... 00:00.00, IDLE
+    [ ] Press the < and > buttons ........................ the timer display turns
+    Thermometer
+    [ ] Press MEASURE with nothing in the dock ........... "-- °C", NO SAMPLE
+    [ ] Put the "Hot water" beaker (tray) in the dock .... "80.0 °C", READING
+    [ ] Replace it by the "Cold water" beaker ............ "4.0 °C"
+    Heating a sample
+    [ ] Put the "Cold water" beaker on the hot plate,
+        press ON, wait 10 seconds
+    [ ] Move that beaker back to the thermometer dock .... clearly more than 4.0 °C
+                                                          (it gains about 2 degrees
+                                                          per second on the plate)
+
+--------------------------------------------------------------------------------
+B7. SAMPLES, SEARCH, ROBOT, SUMMARY (screens; click with Trigger)
+--------------------------------------------------------------------------------
+    Left screen - samples
+    [ ] BEAKER (under "CREATE A SAMPLE") ................. a new beaker appears on
+                                                          the tray
+    [ ] SCALE PAN ......................................... the selected sample is
+                                                          placed on the pan, the
+                                                          scale shows its mass
+    [ ] LARGER + .......................................... it grows and the mass
+                                                          on the scale goes up
+    [ ] REMOVE SELECTED ................................... it disappears
+    Right screen - robot and search
+    [ ] GO TO DIGITAL SCALE ............................... the robot drives around
+                                                          the furniture; the screen
+                                                          shows state, destination
+                                                          and distance
+    [ ] STOP ROBOT, then RESUME ........................... it stops, then goes on
+    [ ] RETURN TO STARTING POSITION ...................... it drives back
+    [ ] FIND IN THE LABORATORY ........................... the yellow beacon moves
+                                                          above the found
+                                                          instrument
+    Centre screen - summary
+    [ ] RECORD MEASUREMENT ................................ a line is added to the
+                                                          table
+    [ ] Drop any object ................................... the "Collisions" line
+                                                          updates, a click is heard
+    [ ] RESET LABORATORY .................................. instruments off, objects
+                                                          back in place, cabinet
+                                                          closed, robot home
+
+--------------------------------------------------------------------------------
+B8. AVATAR
+--------------------------------------------------------------------------------
+    [ ] Look down ......................................... lab coat and gloved
+                                                          hands follow the
+                                                          controllers
+
+
+################################################################################
+WITHOUT A HEADSET (keyboard and mouse in the Unity Game view)
+################################################################################
+
+Everything in B4 to B8 can be shown with these keys. A left click presses the
+button, door or screen button under the cursor.
+
+    Enter ............ begin session          Home ......... reset laboratory
+    F1 / F2 .......... scale power / tare     F11 .......... record measurement
+    F3 / F4 / F5 ..... heater on / off / reset F12 ......... outside view of avatar
+    F6 / F7 / F8 ..... timer start / pause / reset
+    F9 / F10 ......... thermometer measure / reset
+    [  ] ............. turn the timer display
+    C ................ open / close the cabinet
+    B  N  M  K ....... create beaker / test tube / flask / sample box
+    L ................ select the next sample  Delete ....... remove it
+    U  I  O  P ....... send it to scale / hot plate / thermometer / tray
+    Page Up / Down ... make it larger / smaller
+    6 7 8 9 0 ........ robot to: start / scale / heating station / cabinet / bench
+    X ................ stop or resume the robot  Z .......... automatic tour
+    F ................ find the next instrument  V .......... heaviest sample
+
+Limits without a headset:
+  - W A S D moves the simulated headset. That is NOT the walking of B1. To show
+    walking, turning and teleporting, use the simulator's controller mode (its
+    on-screen panel lists the keys) or, better, show B1 to B3 with the headset.
+  - The "Test tube" made with the N key stands in a square holder and is refused
+    by the sockets. Use the bench tube or a cabinet tube for B5.
+  - Keys M, K, L, I and [ ] are also used by the simulator.
+
+Full documentation: Assets/Module2_Equipment/Documentation/README.md (section 14)
+and TECHNICAL_VALIDATION.md.
