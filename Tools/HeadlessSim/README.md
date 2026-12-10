@@ -21,7 +21,7 @@ check or failed test), 2 means a compile error.
 | `-SkipTests` | Do not run the PlayMode tests. |
 | `-SkipBuild` | Do not build and play the lab scene (tests that load it are skipped). |
 | `-Tests <text>` | Only test fixtures whose full name contains the text. |
-| `-StarterAssets` | Pretend the XRI "Starter Assets" rig and the XR simulator prefab are imported. |
+| `-NoStarterAssets` | Build the scene as in a project **without** the XRI "Starter Assets" sample: the builder falls back to a rig without controllers, adds the locomotion providers itself and logs two errors, which the run reports as expected. By default the simulator pretends the Starter Assets rig (as shipped in XRI 3.6.1: hands, teleport rays, locomotion providers, CharacterController) and the XR simulator prefab are imported. |
 | `-NavMeshMap`, `-Mark <object>` | Print an ASCII map of the baked NavMesh; the children of the named object are lettered on it. |
 | `-NoSelfTest` | Skip the simulator's own self-tests. |
 | `-VerboseLog` | Also print plain `Debug.Log` messages. |
@@ -72,7 +72,13 @@ builder writes land in `out/project/Assets/...`, never in the repository.
 - **XR Interaction Toolkit**: interactables and sockets with selection state.
   `Simulation.Select(simpleInteractable)` emulates a ray press, `Simulation.Grab / Release`
   an emulated hand; a free socket takes a released grab interactable whose collider overlaps
-  the socket's trigger collider.
+  the socket's trigger collider. Like XRI, an interactable without assigned colliders uses the
+  solid colliders of its children (triggers are dropped).
+- **Locomotion** (`Engine/Locomotion.cs`, names and defaults taken from the XRI 3.6.1 sources):
+  `LocomotionMediator`, `XRBodyTransformer`, move / turn / teleportation providers as wired
+  data, `TeleportationArea` and `TeleportationAnchor`. A teleport request really moves the XR
+  Origin (and turns it for *target up and forward*); `TeleportationAnchor.RequestTeleport()` is
+  the real API, `SimSendTeleportRequest(hit)` emulates releasing the teleport ray on a hit.
 - **Editor**: in-memory `AssetDatabase` (with `FindAssets`), `PrefabUtility`,
   `EditorSceneManager`, `EditorBuildSettings`, `UnityEventTools`, animator-controller and
   importer types as data.
@@ -90,6 +96,9 @@ builder writes land in `out/project/Assets/...`, never in the repository.
   stability. Bounds are axis-aligned boxes, so rotated or hollow shapes are approximated.
 - **NavMesh**: a grid approximation of the bake (flat floors only, no slopes, steps or
   off-mesh links); agents do not avoid each other.
+- **Locomotion input**: no thumbstick is simulated, so continuous move and turn are checked for
+  presence and wiring only, never for motion. The teleport ray is a straight ray, not the
+  projectile curve of the Starter Assets interactor.
 - **XR**: no real controllers, rays or poke; UI raycasters do not raycast (clicks are sent
   straight to the button). `TrackedDeviceGraphicRaycaster` vs `GraphicRaycaster` behaviour with
   a mouse is therefore not exercised.

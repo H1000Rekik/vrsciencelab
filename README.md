@@ -15,6 +15,8 @@ assistant robot on a NavMesh, a scientist avatar for the VR user and three world
 * Heating station, storage cabinet, robot control screen:
   [`Assets/Module2_Equipment/Documentation/STATION_CABINET_ROBOT.md`](Assets/Module2_Equipment/Documentation/STATION_CABINET_ROBOT.md)
 * Instruments in depth: [`Assets/Module2_Equipment/Documentation/README.md`](Assets/Module2_Equipment/Documentation/README.md)
+* **Demo setup for the four VR mechanics (locomotion, teleportation, grab, socket):**
+  [`Assets/Module2_Equipment/Documentation/README.md`, section 14](Assets/Module2_Equipment/Documentation/README.md#14-demo-setup-locomotion-teleportation-grab-socket)
 * Test checklist: [`Assets/Module2_Equipment/Documentation/TEST_CHECKLIST.md`](Assets/Module2_Equipment/Documentation/TEST_CHECKLIST.md)
 * Requirement mapping (instruments): [`Assets/Module2_Equipment/Documentation/REQUIREMENTS_MAPPING.md`](Assets/Module2_Equipment/Documentation/REQUIREMENTS_MAPPING.md)
 
@@ -78,7 +80,8 @@ headset (Quest Link / SteamVR) and press Play. Full details are in the Module 2 
 | Symptom | Fix |
 |---|---|
 | Console: "TextMeshPro essential resources are not imported" | Run *Set Up Project* (step 3.4) |
-| Builder warns "Starter Assets sample not found" and the rig has no controllers | Run *Set Up Project* (step 3.4), then Build Lab Scene again |
+| Console error "'Starter Assets' sample is not imported" and the rig has no controllers | Run *Set Up Project* (step 3.4), then Build Lab Scene again |
+| The teleport arc is always red, or `Locomotion check` reports something MISSING | Project Settings > XR Interaction Toolkit > Interaction Layers: layer 31 must be named `Teleport`; then Build Lab Scene again (Module 2 README, section 14) |
 | Nothing happens in Play mode with keyboard/mouse | Run *Set Up Project*, rebuild the scene; `Lab Systems/XR Simulator Loader` must reference the simulator prefab |
 | After pulling an update the scene looks unchanged | The scene, prefabs and NavMesh are generated, not stored in Git: run Build Lab Scene again |
 | A screen button does nothing | Read the line under the robot buttons: it shows the command the screen received and the robot's answer. No text change means the click did not reach the screen (rebuild the scene: every screen needs a Graphic Raycaster and a Tracked Device Graphic Raycaster) |

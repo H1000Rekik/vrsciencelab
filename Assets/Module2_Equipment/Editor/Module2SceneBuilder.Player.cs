@@ -44,7 +44,9 @@ namespace VRScienceLab.Module2.EditorTools
             }
             else
             {
-                Debug.LogWarning("[Module2SceneBuilder] Starter Assets sample not found. Creating a minimal XR Origin without controllers. Run VR Science Lab > Module 2 > Set Up Project and rebuild to get ray/grab interactors.");
+                Debug.LogError("[Module2SceneBuilder] The XR Interaction Toolkit 'Starter Assets' sample is not imported. The scene gets a minimal XR Origin WITHOUT controllers: " +
+                               "no grab, no teleport ray, no controller input. Import it with Window > Package Manager > XR Interaction Toolkit > Samples > Starter Assets > Import " +
+                               "(or VR Science Lab > Module 2 > Set Up Project), then run Build Lab Scene again.");
                 if (EditorApplication.ExecuteMenuItem("GameObject/XR/XR Origin (VR)"))
                 {
                     XROrigin origin = Object.FindFirstObjectByType<XROrigin>();
@@ -84,6 +86,7 @@ namespace VRScienceLab.Module2.EditorTools
             }
 
             context.XRRig = rig;
+            EnsureLocomotion(context, rig);
         }
 
         private static GameObject FindStarterAssetsRigPrefab()

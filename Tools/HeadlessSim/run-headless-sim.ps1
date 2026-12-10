@@ -10,7 +10,9 @@
 #   -SkipTests        do not run the PlayMode tests
 #   -SkipBuild        do not build / play the lab scene (tests that load it are then skipped)
 #   -Tests <text>     only fixtures whose full name contains <text>
-#   -StarterAssets    pretend the XRI "Starter Assets" rig and the XR simulator prefab are imported
+#   -NoStarterAssets  build the scene as in a project WITHOUT the XRI "Starter Assets" sample (fallback rig, two expected errors).
+#                     By default the simulator pretends the Starter Assets rig and the XR simulator prefab are imported,
+#                     which is the configuration of the demonstration. (-StarterAssets is still accepted and changes nothing.)
 #   -NavMeshMap       print an ASCII map of the baked NavMesh; -Mark <object name> letters its children on the map
 #   -NoSelfTest       skip the simulator's own self-tests
 #   -VerboseLog       also print plain Debug.Log messages
@@ -21,6 +23,7 @@ param(
     [switch]$SkipBuild,
     [string]$Tests = "",
     [switch]$StarterAssets,
+    [switch]$NoStarterAssets,
     [switch]$NavMeshMap,
     [string]$Mark = "",
     [switch]$NoSelfTest,
@@ -86,7 +89,7 @@ if ($NoRun) { exit 0 }
 $arguments = @()
 if ($SkipTests) { $arguments += "--skip-tests" }
 if ($SkipBuild) { $arguments += "--skip-build" }
-if ($StarterAssets) { $arguments += "--starter-assets" }
+if ($NoStarterAssets) { $arguments += "--no-starter-assets" }
 if ($VerboseLog) { $arguments += "--verbose" }
 if ($NoSelfTest) { $arguments += "--no-self-test" }
 if ($NavMeshMap) { $arguments += "--navmesh-map" }

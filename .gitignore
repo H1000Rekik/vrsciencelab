@@ -37,3 +37,22 @@ sysinfo.txt
 # Local compile-check scratch output (not part of the Unity project)
 /Tools/CompileCheck/out/
 /Tools/HeadlessSim/out/
+
+# ---------------------------------------------------------------------------
+# Versioned on purpose (never add an ignore rule for these).
+# The XR configuration of the demonstration lives in them: OpenXR and its
+# controller profiles, the input backend, the 'Teleport' interaction layer and
+# the asset GUIDs that keep references valid on another PC.
+# After the editor steps of the Demo setup, add them with:
+#   git add ProjectSettings Packages Assets
+# ---------------------------------------------------------------------------
+!/ProjectSettings/
+!/ProjectSettings/**
+!/Packages/packages-lock.json
+!/Assets/XRI/
+!/Assets/XRI/**
+!/Assets/XR/
+!/Assets/XR/**
+!/Assets/Samples/
+!/Assets/Samples/**
+!*.meta

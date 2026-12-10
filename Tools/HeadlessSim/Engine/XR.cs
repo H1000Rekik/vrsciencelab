@@ -526,7 +526,12 @@ namespace UnityEngine.XR.Interaction.Toolkit
                 if (collidersCollected) return;
                 collidersCollected = true;
                 m_Colliders.RemoveAll(c => c == null);
-                if (m_Colliders.Count == 0) m_Colliders.AddRange(GetComponentsInChildren<Collider>(true));
+                if (m_Colliders.Count == 0)
+                {
+                    // XRBaseInteractable.Awake (XRI 3.6.1): child colliders are collected, triggers are dropped.
+                    m_Colliders.AddRange(GetComponentsInChildren<Collider>(true));
+                    m_Colliders.RemoveAll(c => c.isTrigger);
+                }
             }
 
             internal void SimHoverEnter(HoverEnterEventArgs args)

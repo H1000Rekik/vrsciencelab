@@ -15,12 +15,19 @@ using System.Linq;
 using System.Reflection;
 using HeadlessSim;
 using Unity.AI.Navigation;
+using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using VRScienceLab.Module2;
 using Object = UnityEngine.Object;
@@ -37,6 +44,7 @@ public static class ProjectChecks
         RobotNavigation(ctx);
         RobotControlScreen(ctx);
         KeyboardShortcuts(ctx);
+        VrMechanics(ctx);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -795,5 +803,325 @@ public static class ProjectChecks
         ctx.Find<LabResetController>().ResetLab();
         ctx.Step(2f);
         ctx.Check(!cabinet.IsOpen && cabinet.StoredCount == cabinet.TotalCount, $"RESET LABORATORY closes the cabinet and returns its contents ({cabinet.StatusLine})");
+    }
+
+    // ------------------------------------------------------------------ VR mechanics
+    //
+    // Locomotion, teleportation, grab and socket: what the graded demonstration needs. The teleport
+    // ray is emulated the way the Starter Assets Teleport Interactor casts it (solid colliders
+    // only, the first hit decides), so "is this spot a valid destination" is answered by the scene.
+
+    private const int DefaultInteractionLayer = 1, TeleportInteractionLayer = 1 << 31;
+
+    private static bool TeleportRay(Vector3 from, Vector3 direction, out RaycastHit hit)
+    {
+        return Physics.Raycast(from, direction, out hit, 10f, ~0, QueryTriggerInteraction.Ignore);
+    }
+
+    private static BaseTeleportationInteractable DestinationOf(List<BaseTeleportationInteractable> destinations, Collider collider)
+    {
+        return destinations.FirstOrDefault(d => d.isActiveAndEnabled && d.colliders.Contains(collider));
+    }
+
+    private static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
+
+    private static void VrMechanics(CheckContext ctx)
+    {
+        bool starterRig = !Program.ExpectStarterAssetsErrors;
+
+        // ---------------------------------------------------------------- 1. Locomotion
+        ctx.Section("VR mechanics 1/4 - locomotion (" + (starterRig ? "Starter Assets rig" : "fallback rig: Starter Assets not imported") + ")");
+        var origin = ctx.Find<XROrigin>();
+        if (!ctx.Check(origin != null, "The scene has an XR Origin")) return;
+
+        var mediator = ctx.Find<LocomotionMediator>();
+        var move = ctx.Find<ContinuousMoveProvider>();
+        var snapTurn = ctx.Find<SnapTurnProvider>();
+        var continuousTurn = ctx.Find<ContinuousTurnProvider>();
+        var teleportation = ctx.Find<TeleportationProvider>();
+        if (!ctx.Check(mediator != null && move != null && teleportation != null && (snapTurn != null || continuousTurn != null),
+                "The rig has a Locomotion Mediator, a continuous move provider, a turn provider and a teleportation provider")) return;
+
+        ctx.Check(mediator.transform.IsChildOf(origin.transform) && mediator.xrOrigin == origin, "The mediator's body transformer moves this XR Origin");
+        ctx.Check(move.isActiveAndEnabled && move.mediator == mediator && move.moveSpeed >= 1f, $"Continuous move is enabled and wired to the mediator ({move.moveSpeed:0.0} m/s)");
+        LocomotionProvider turn = snapTurn != null ? (LocomotionProvider)snapTurn : continuousTurn;
+        ctx.Check(turn.isActiveAndEnabled && turn.mediator == mediator, snapTurn != null ? $"Snap turn is enabled and wired to the mediator ({snapTurn.turnAmount:0} degrees per step)" : "Continuous turn is enabled and wired to the mediator");
+        ctx.Check(teleportation.isActiveAndEnabled && teleportation.mediator == mediator, "The teleportation provider is enabled and wired to the mediator");
+
+        GameObject originObject = origin.Origin != null ? origin.Origin : origin.gameObject;
+        var body = originObject.GetComponent<CharacterController>();
+        ctx.Check(body != null && mediator.bodyTransformer.useCharacterControllerIfExists, "The XR Origin has a CharacterController and the body transformer moves through it (walls stop the user)");
+        if (body != null) ctx.Info($"body capsule: height {body.height:0.00} m, radius {body.radius:0.00} m, step {body.stepOffset:0.00} m");
+
+        if (starterRig)
+        {
+            foreach (string handName in new[] { "Left Controller", "Right Controller" })
+            {
+                Transform hand = origin.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == handName);
+                if (!ctx.Check(hand != null, handName + " exists on the rig")) continue;
+                NearFarInteractor grabber = hand.GetComponentInChildren<NearFarInteractor>(true);
+                ctx.Check(grabber != null && ((int)grabber.interactionLayers & DefaultInteractionLayer) != 0 && ((int)grabber.interactionLayers & TeleportInteractionLayer) == 0,
+                    handName + ": Near-Far Interactor selects the Default layer and not the Teleport layer (it grabs objects, never the floor)");
+                XRRayInteractor teleportRay = hand.GetComponentsInChildren<XRRayInteractor>(true).FirstOrDefault(r => ((int)r.interactionLayers & TeleportInteractionLayer) != 0);
+                ctx.Check(teleportRay != null && ((int)teleportRay.interactionLayers & DefaultInteractionLayer) == 0 && teleportRay.raycastTriggerInteraction == QueryTriggerInteraction.Ignore,
+                    handName + ": Teleport Interactor selects the Teleport layer only and ignores trigger volumes");
+            }
+        }
+        else
+        {
+            ctx.Check(move.leftHandMoveInput.inputSourceMode == XRInputValueReader.InputSourceMode.InputAction && move.leftHandMoveInput.inputAction.SimBindingPaths.Any(p => p.Contains("{LeftHand}")),
+                "Added move provider reads the left thumbstick through its own input action (no action asset needed)");
+            ctx.Check(snapTurn != null && snapTurn.rightHandTurnInput.inputSourceMode == XRInputValueReader.InputSourceMode.InputAction && snapTurn.rightHandTurnInput.inputAction.SimBindingPaths.Any(p => p.Contains("{RightHand}")),
+                "Added snap turn provider reads the right thumbstick through its own input action");
+        }
+
+        // A walking body is stopped in every direction: rays at shin and chest height from the start position.
+        Vector3 start = origin.transform.position;
+        int open = 0;
+        float ahead = float.PositiveInfinity;
+        string aheadName = "nothing";
+        foreach (float height in new[] { 0.3f, 1.0f })
+        {
+            for (int i = 0; i < 24; i++)
+            {
+                Vector3 direction = Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward;
+                RaycastHit nearest = default(RaycastHit);
+                float nearestDistance = float.PositiveInfinity;
+                foreach (RaycastHit candidate in Physics.RaycastAll(new Ray(start + Vector3.up * height, direction), 15f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (candidate.collider.transform.IsChildOf(origin.transform) || candidate.collider.attachedRigidbody != null) continue; // own body, movable objects
+                    if (candidate.distance < nearestDistance) { nearestDistance = candidate.distance; nearest = candidate; }
+                }
+
+                if (float.IsPositiveInfinity(nearestDistance)) open++;
+                else if (i == 0 && nearestDistance < ahead) { ahead = nearestDistance; aheadName = nearest.collider.name; }
+            }
+        }
+
+        ctx.Check(open == 0, "Fixed colliders surround the user in all 24 directions at shin and chest height (no gap to walk out of the room)" + (open > 0 ? $" -- {open} open direction(s)" : string.Empty));
+        ctx.Check(ahead < 1f, $"Walking forward from the start position, the body meets '{aheadName}' after {ahead:0.00} m");
+
+        // ---------------------------------------------------------------- 2. Teleportation
+        ctx.Section("VR mechanics 2/4 - teleportation (area + anchors)");
+        List<TeleportationArea> areas = ctx.FindAll<TeleportationArea>();
+        List<TeleportationAnchor> anchors = ctx.FindAll<TeleportationAnchor>();
+        List<BaseTeleportationInteractable> destinations = ctx.FindAll<BaseTeleportationInteractable>();
+        if (!ctx.Check(areas.Count == 1 && areas[0].name == "Floor", $"The floor is the one teleportation area (found {areas.Count})")) return;
+        TeleportationArea area = areas[0];
+
+        ctx.Check(destinations.All(d => (int)d.interactionLayers == TeleportInteractionLayer),
+            "Every destination is on the Teleport interaction layer only (layer 31): the teleport ray selects it, a grabbing hand cannot");
+        ctx.Check(destinations.All(d => d.teleportationProvider == teleportation), "Every destination sends its request to the rig's teleportation provider");
+        ctx.Check(destinations.All(d => d.selectMode == UnityEngine.XR.Interaction.Toolkit.InteractableSelectMode.Multiple && d.teleportTrigger == BaseTeleportationInteractable.TeleportTrigger.OnSelectExited),
+            "Destinations accept both hands and teleport when the ray is released");
+        ctx.Check(area.colliders.Count == 1 && area.colliders[0] == area.GetComponent<Collider>() && !area.colliders[0].isTrigger, "The area's only collider is the floor slab");
+        ctx.Check(destinations.All(d => d == area || d is TeleportationAnchor), "No bench, table, cabinet or wall carries a teleportation component");
+
+        // Scan the room from above with the teleport ray, every 20 cm.
+        int floorTargets = 0, anchorTargets = 0, blocked = 0, elevated = 0;
+        RaycastHit openFloor = default(RaycastHit);
+        float openFloorScore = float.PositiveInfinity;
+        for (float x = -4.4f; x <= 4.4f; x += 0.2f)
+        {
+            for (float z = -4.9f; z <= 1.15f; z += 0.2f)
+            {
+                if (!TeleportRay(new Vector3(x, 3.1f, z), Vector3.down, out RaycastHit hit)) { blocked++; continue; }
+                BaseTeleportationInteractable destination = DestinationOf(destinations, hit.collider);
+                if (destination == null) { blocked++; continue; }
+                if (hit.point.y > 0.02f) elevated++;
+                if (destination == area)
+                {
+                    floorTargets++;
+                    float score = (new Vector3(x, 0f, z) - new Vector3(1.6f, 0f, -1.6f)).sqrMagnitude;
+                    if (score < openFloorScore) { openFloorScore = score; openFloor = hit; }
+                }
+                else anchorTargets++;
+            }
+        }
+
+        ctx.Check(floorTargets > 100 && blocked > 100 && elevated == 0,
+            $"Teleport ray scan of the room: {floorTargets} valid floor targets, {anchorTargets} on anchors, {blocked} blocked by furniture or equipment, {elevated} valid targets above floor level");
+
+        foreach (KeyValuePair<string, Vector3> spot in new[]
+                 {
+                     new KeyValuePair<string, Vector3>("main workbench", new Vector3(1.2f, 3.1f, 0.7f)),
+                     new KeyValuePair<string, Vector3>("island table", new Vector3(0f, 3.1f, -2.6f)),
+                     new KeyValuePair<string, Vector3>("storage cabinet", new Vector3(-4.2f, 3.1f, -0.3f)),
+                 })
+        {
+            bool hitSomething = TeleportRay(spot.Value, Vector3.down, out RaycastHit top);
+            ctx.Check(hitSomething && top.point.y > 0.5f && DestinationOf(destinations, top.collider) == null,
+                $"Aiming at the {spot.Key} is not a valid teleport target (the ray stops on '{(hitSomething ? top.collider.name : "nothing")}' at y = {top.point.y:0.00})");
+        }
+
+        // Teleport somewhere on the open floor: position changes, heading is kept.
+        Transform camera = origin.Camera.transform;
+        float headingBefore = Flat(camera.forward).normalized.z;
+        int teleportsBefore = teleportation.SimTeleportCount;
+        ctx.Check(area.SimSendTeleportRequest(openFloor), $"Releasing the teleport ray on the floor at ({openFloor.point.x:0.0}, {openFloor.point.z:0.0}) queues a teleport");
+        ctx.StepFrames(2);
+        ctx.Check(teleportation.SimTeleportCount == teleportsBefore + 1 && Flat(camera.position - openFloor.point).magnitude < 0.01f && Mathf.Abs(origin.transform.position.y) < 0.001f,
+            $"The user now stands at ({camera.position.x:0.00}, {camera.position.z:0.00}) on the floor");
+        ctx.Check(Mathf.Abs(Flat(camera.forward).normalized.z - headingBefore) < 0.001f, "An area teleport keeps the user's heading");
+
+        // Anchors.
+        ctx.Check(anchors.Count == 3, $"Three teleportation anchors (found {anchors.Count})");
+        var cabinet = ctx.Find<LaboratoryCabinet>();
+        var equipment = new Dictionary<string, Transform>
+        {
+            { "Teleport Anchor - Digital Scale", ctx.Find<DigitalScale>().transform },
+            { "Teleport Anchor - Heating Station", ctx.Find<CombinedHeatingStation>().transform },
+            { "Teleport Anchor - Storage Cabinet", cabinet.transform },
+        };
+
+        foreach (TeleportationAnchor anchor in anchors)
+        {
+            if (!ctx.Check(equipment.TryGetValue(anchor.name, out Transform target), $"'{anchor.name}' stands in front of a known piece of equipment")) continue;
+            string label = anchor.name.Substring("Teleport Anchor - ".Length);
+            Transform arrival = anchor.teleportAnchorTransform;
+            if (!ctx.Check(arrival != null && Mathf.Abs(arrival.position.y) < 0.001f, $"{label}: the arrival point lies on the floor")) continue;
+
+            ctx.Check(anchor.matchOrientation == MatchOrientation.TargetUpAndForward, $"{label}: the anchor turns the user (match orientation = target up and forward)");
+            Collider plate = anchor.colliders.Count == 1 ? anchor.colliders[0] : null;
+            ctx.Check(plate != null && !plate.isTrigger && plate.excludeLayers.value == ~0, $"{label}: its target plate is a solid ray target that collides with nothing (cart, beakers and the user's body pass)");
+            ctx.Check(TeleportRay(arrival.position + Vector3.up * 2f, Vector3.down, out RaycastHit onPad) && onPad.collider == plate, $"{label}: a teleport ray aimed at the marker hits the anchor, not the floor under it");
+            ctx.Check(anchor.GetComponentsInChildren<MeshRenderer>().Length >= 2, $"{label}: a marker is drawn on the floor");
+
+            // Room to stand: nothing fixed inside a 0.4 m x 1.6 m body volume at the arrival point.
+            List<string> obstacles = Physics.OverlapBox(arrival.position + Vector3.up * 0.95f, new Vector3(0.2f, 0.8f, 0.2f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore)
+                .Where(c => c.attachedRigidbody == null && !c.transform.IsChildOf(origin.transform) && DestinationOf(destinations, c) == null)
+                .Select(c => c.name).Distinct().ToList();
+            ctx.Check(obstacles.Count == 0, $"{label}: there is room to stand at the arrival point" + (obstacles.Count > 0 ? " -- inside " + string.Join(", ", obstacles) : string.Empty));
+
+            int before = teleportation.SimTeleportCount;
+            anchor.RequestTeleport();
+            ctx.StepFrames(2);
+            Vector3 toEquipment = Flat(target.position - camera.position);
+            float facing = Vector3.Dot(Flat(camera.forward).normalized, toEquipment.normalized);
+            ctx.Check(teleportation.SimTeleportCount == before + 1 && Flat(camera.position - arrival.position).magnitude < 0.01f,
+                $"{label}: teleporting puts the user at ({camera.position.x:0.00}, {camera.position.z:0.00})");
+            ctx.Check(facing > 0.999f, $"{label}: the user arrives facing the equipment, {toEquipment.magnitude:0.00} m away (alignment {facing:0.000})");
+        }
+
+        // The cabinet doors swing toward the user: they must not reach the body at the cabinet anchor.
+        TeleportationAnchor cabinetAnchor = anchors.FirstOrDefault(a => a.name.EndsWith("Storage Cabinet"));
+        if (cabinetAnchor != null)
+        {
+            float reach = float.NegativeInfinity;
+            for (int i = 0; i < 2; i++)
+            {
+                CabinetDoor door = cabinet.GetDoor(i);
+                bool wasOpen = door.IsOpenOrOpening;
+                door.SetOpenImmediate(true);
+                reach = Mathf.Max(reach, BodyBounds(door).max.x);
+                door.SetOpenImmediate(wasOpen);
+            }
+
+            float arrivalX = cabinetAnchor.teleportAnchorTransform.position.x;
+            ctx.Check(reach < arrivalX - 0.2f, $"Storage Cabinet: the open doors end at x = {reach:0.00}, {arrivalX - reach:0.00} m in front of the user's body axis");
+        }
+
+        // Back to the start position for the remaining checks.
+        TeleportationAnchor home = anchors.FirstOrDefault(a => a.name.EndsWith("Heating Station"));
+        if (home != null) { home.RequestTeleport(); ctx.StepFrames(2); }
+
+        // ---------------------------------------------------------------- 3. Grab
+        ctx.Section("VR mechanics 3/4 - grab");
+        List<XRGrabInteractable> grabbables = ctx.FindAll<XRGrabInteractable>(false);
+        var offenders = new List<string>();
+        foreach (XRGrabInteractable grab in grabbables)
+        {
+            bool solid = grab.colliders.Any(c => c != null && c.enabled && !c.isTrigger);
+            bool layers = ((int)grab.interactionLayers & DefaultInteractionLayer) != 0 && ((int)grab.interactionLayers & TeleportInteractionLayer) == 0;
+            if (grab.GetComponent<Rigidbody>() == null) offenders.Add(grab.name + " (no Rigidbody)");
+            else if (!solid) offenders.Add(grab.name + " (no solid collider)");
+            else if (!layers) offenders.Add(grab.name + " (interaction layer)");
+            else if (grab.colliders.Any(c => c == null || c.isTrigger)) offenders.Add(grab.name + " (trigger in its grab colliders)");
+        }
+
+        ctx.Check(grabbables.Count >= 28 && offenders.Count == 0,
+            $"All {grabbables.Count} grabbable objects have a Rigidbody, a solid grab collider and the Default interaction layer the hands select" + (offenders.Count > 0 ? " -- " + string.Join(", ", offenders) : string.Empty));
+
+        GameObject weightObject = ctx.FindObject("Weight_250g");
+        if (ctx.Check(weightObject != null, "The 250 g weight is on the bench"))
+        {
+            var weightGrab = weightObject.GetComponent<XRGrabInteractable>();
+            var weightBody = weightObject.GetComponent<Rigidbody>();
+            Vector3 rest = weightObject.transform.position;
+            ctx.Check(Simulation.Grab(weightGrab) && weightGrab.isSelected, "A hand can grab it");
+            Vector3 lifted = rest + Vector3.up * 0.3f;
+            weightObject.transform.position = lifted;
+            weightBody.position = lifted;
+            ctx.Step(0.2f);
+            ctx.Check(weightObject.transform.position.y > rest.y + 0.25f, "While held it stays in the hand (it does not fall)");
+            Simulation.Release(weightGrab);
+            ctx.Step(1.5f);
+            ctx.Check(!weightGrab.isSelected && Mathf.Abs(weightObject.transform.position.y - rest.y) < 0.01f, $"Released, it falls back onto the bench (y = {weightObject.transform.position.y:0.000})");
+        }
+
+        // ---------------------------------------------------------------- 4. Socket
+        ctx.Section("VR mechanics 4/4 - sockets (cabinet rack + bench tube stand)");
+        var rack = ctx.Find<TestTubeRack>();
+        int wideSlots = 0;
+        for (int i = 0; i < rack.Capacity; i++)
+        {
+            var trigger = rack.GetSlot(i) != null ? rack.GetSlot(i).GetComponent<SphereCollider>() : null;
+            if (trigger != null && trigger.isTrigger && trigger.radius >= 0.03f) wideSlots++;
+        }
+
+        ctx.Check(rack.Capacity == 6 && wideSlots == 6, $"The cabinet rack has six sockets with a trigger radius of at least 3 cm ({wideSlots} / {rack.Capacity})");
+        var rackGrab = rack.GetComponent<XRGrabInteractable>();
+        ctx.Check(rackGrab.colliders.Count == 3 && rackGrab.colliders.All(c => c is BoxCollider && !c.isTrigger && c.transform == rack.transform),
+            $"The rack is grabbed by its three body colliders only; the socket triggers are not among them ({rackGrab.colliders.Count} grab colliders)");
+
+        GameObject standRoot = ctx.FindObject("Bench Tube Stand");
+        if (!ctx.Check(standRoot != null, "The bench tube stand exists")) return;
+        Transform stand = standRoot.transform.Find("Stand");
+        LabwareSocket[] standSlots = stand.GetComponentsInChildren<LabwareSocket>();
+        if (!ctx.Check(standSlots.Length == 2 && standSlots.All(s => s.GetComponent<SphereCollider>() != null && s.GetComponent<SphereCollider>().isTrigger && s.GetComponent<SphereCollider>().radius >= 0.03f && s.attachTransform != null),
+                "The stand has two sockets (trigger sphere of 3 cm, attach point)")) return;
+
+        Bounds standBounds = BodyBounds(stand);
+        Bounds scaleBounds = BodyBounds(ctx.Find<DigitalScale>());
+        Bounds stationBounds = BodyBounds(ctx.Find<CombinedHeatingStation>());
+        ctx.Info("stand " + Describe(standBounds));
+        ctx.Check(Mathf.Abs(standBounds.min.y - 0.9f) < 0.002f && standBounds.min.z > 0.2f && standBounds.max.z < 1.15f && Mathf.Abs(standBounds.center.x) < 1.9f, "The stand stands on the main workbench");
+        ctx.Check(!Overlap(standBounds, scaleBounds, 0f) && !Overlap(standBounds, stationBounds, 0f) && standBounds.min.x - scaleBounds.max.x > 0.05f && stationBounds.min.x - standBounds.max.x > 0.05f,
+            $"It is clear of the digital scale ({standBounds.min.x - scaleBounds.max.x:0.00} m) and of the heating station ({stationBounds.min.x - standBounds.max.x:0.00} m)");
+        ctx.Check(Flat(standBounds.center - origin.transform.position).magnitude < 1.1f, $"It is {Flat(standBounds.center - origin.transform.position).magnitude:0.00} m from the start position (within reach of the hand ray, no walking needed)");
+
+        Labware benchTube = standSlots[0].HeldLabware;
+        if (!ctx.Check(benchTube != null && benchTube.name == "TestTube_Bench" && !standSlots[1].IsOccupied, "The first hole holds a test tube at the start, the second hole is free")) return;
+        ctx.Check(!cabinet.IsStored(benchTube) && cabinet.TotalCount == 23, "The bench tube is not part of the cabinet inventory (still 23 objects)");
+
+        var benchGrab = benchTube.GetComponent<XRGrabInteractable>();
+        ctx.Check(Simulation.Grab(benchGrab) && !standSlots[0].IsOccupied, "Grabbing the tube takes it out of its socket");
+        Vector3 overFreeHole = standSlots[1].transform.position;
+        benchTube.transform.SetPositionAndRotation(overFreeHole, stand.rotation);
+        benchTube.Body.position = overFreeHole;
+        ctx.Step(0.2f);
+        ctx.Check(!standSlots[1].IsOccupied, "While the hand holds the tube over the free hole, the socket waits");
+        Simulation.Release(benchGrab);
+        ctx.Step(1.2f);
+        ctx.Check(standSlots[1].IsOccupied && standSlots[1].HeldLabware == benchTube && !standSlots[0].IsOccupied, "Released over the free hole, the tube is taken by that socket (and not by the neighbouring one)");
+        ctx.Check(Vector3.Distance(benchTube.transform.position, standSlots[1].attachTransform.position) < 0.002f && Vector3.Angle(benchTube.transform.up, Vector3.up) < 1f, "It is held upright on the socket's attach point");
+
+        Labware beaker = null;
+        for (int i = 0; i < cabinet.TotalCount; i++)
+        {
+            if (cabinet.GetContent(i).Kind == LabwareKind.Beaker) { beaker = cabinet.GetContent(i); break; }
+        }
+
+        ctx.Check(standSlots[0].Accepts(rack.GetSlot(1).HeldLabware) && !standSlots[0].Accepts(beaker), "The stand accepts the cabinet's test tubes and refuses a beaker");
+
+        // Put the tube back so the scene ends in its starting state.
+        Simulation.Grab(benchGrab);
+        Vector3 firstHole = standSlots[0].transform.position;
+        benchTube.transform.SetPositionAndRotation(firstHole, stand.rotation);
+        benchTube.Body.position = firstHole;
+        ctx.Step(0.2f);
+        Simulation.Release(benchGrab);
+        ctx.Step(1.2f);
+        ctx.Check(standSlots[0].HeldLabware == benchTube && !standSlots[1].IsOccupied, "Moved back, the first socket takes it again");
     }
 }

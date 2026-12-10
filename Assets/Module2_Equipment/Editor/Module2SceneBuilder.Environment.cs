@@ -57,7 +57,8 @@ namespace VRScienceLab.Module2.EditorTools
             var detailsModifier = details.gameObject.AddComponent<NavMeshModifier>();
             detailsModifier.ignoreFromBuild = true;
 
-            BuildRoomShell(palette, architecture);
+            context.TeleportLayers = ResolveTeleportInteractionLayers();
+            BuildRoomShell(context, palette, architecture);
             BuildCeilingLights(palette, architecture);
             BuildMainWorkbench(palette, furniture, details);
             BuildStorageWall(context, palette, furniture, details);
@@ -74,14 +75,17 @@ namespace VRScienceLab.Module2.EditorTools
         // Architecture
         // ------------------------------------------------------------------
 
-        private static void BuildRoomShell(Palette palette, Transform parent)
+        private static void BuildRoomShell(BuildContext context, Palette palette, Transform parent)
         {
             float width = RoomMaxX - RoomMinX;
             float depth = RoomMaxZ - RoomMinZ;
             float centerZ = (RoomMinZ + RoomMaxZ) * 0.5f;
             const float wall = 0.12f;
 
-            NoShadows(Box("Floor", parent, new Vector3(0f, -0.05f, centerZ), new Vector3(width + 0.3f, 0.1f, depth + 0.3f), palette.Floor));
+            // The floor is the only teleportation area: furniture and walls block the teleport ray.
+            GameObject floor = Box("Floor", parent, new Vector3(0f, -0.05f, centerZ), new Vector3(width + 0.3f, 0.1f, depth + 0.3f), palette.Floor);
+            NoShadows(floor);
+            AddTeleportationArea(context, floor);
 
             GameObject ceiling = Box("Ceiling", parent, new Vector3(0f, RoomHeight + 0.05f, centerZ), new Vector3(width + 0.3f, 0.1f, depth + 0.3f), palette.Ceiling);
             NoShadows(ceiling);

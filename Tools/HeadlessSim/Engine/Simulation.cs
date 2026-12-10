@@ -154,7 +154,13 @@ namespace HeadlessSim
             if (type.IsGenericType)
             {
                 if (type.GetGenericTypeDefinition() == typeof(List<>)) return IsSerializableType(type.GetGenericArguments()[0]);
-                return false;
+
+                // Unity 2020.1 and newer serialize a field whose type is a constructed generic [Serializable]
+                // class of the project or of a package (XRI's XRInputValueReader<Vector2> relies on it).
+                // Framework collections such as Dictionary<,> are never serialized.
+                if (type.ContainsGenericParameters || type.IsInterface || type.IsAbstract || type.IsValueType) return false;
+                if ((type.Namespace ?? "").StartsWith("System")) return false;
+                return type.GetCustomAttribute<SerializableAttribute>() != null;
             }
             if (type.IsInterface || type.IsAbstract || typeof(Delegate).IsAssignableFrom(type)) return false;
             if (type.IsValueType) return IsEngineType(type) || type.GetCustomAttribute<SerializableAttribute>() != null;

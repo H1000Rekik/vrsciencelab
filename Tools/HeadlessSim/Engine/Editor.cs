@@ -93,16 +93,63 @@ namespace UnityEditor
             cameraObject.AddComponent<AudioListener>();
             xrOrigin.Origin = rig;
             xrOrigin.CameraFloorOffsetObject = offset;
+            // What follows mirrors the prefab shipped in com.unity.xr.interaction.toolkit 3.6.1
+            // (Samples~/Starter Assets/Prefabs/XR Origin (XR Rig).prefab): hierarchy names,
+            // components, interaction layers and the serialized values the project relies on.
+            var body = rig.AddComponent<CharacterController>();
+            body.height = 1.36144f;
+            body.radius = 0.1f;
+            body.stepOffset = 0.5f;
+            body.skinWidth = 0.08f;
+            body.center = new Vector3(0f, 0.76072f, 0f);
+
             foreach (string hand in new[] { "Left Controller", "Right Controller" })
             {
                 var controller = new GameObject(hand);
                 controller.transform.SetParent(offset.transform, false);
                 controller.transform.localPosition = new Vector3(hand.StartsWith("Left") ? -0.2f : 0.2f, 1.2f, 0.3f);
                 controller.AddComponent<UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics.HapticImpulsePlayer>();
+
+                // Hands select interaction layer 0 ("Default") only.
                 var interactor = new GameObject("Near-Far Interactor");
                 interactor.transform.SetParent(controller.transform, false);
-                interactor.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor>();
+                interactor.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor>().interactionLayers = 1;
+
+                // The teleport ray selects interaction layer 31 ("Teleport") only and ignores triggers.
+                var teleportRay = new GameObject("Teleport Interactor");
+                teleportRay.transform.SetParent(controller.transform, false);
+                var ray = teleportRay.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactors.XRRayInteractor>();
+                ray.interactionLayers = 1 << 31;
+                ray.raycastMask = (1 << 31) | (1 << 5) | 1;
+                ray.raycastTriggerInteraction = QueryTriggerInteraction.Ignore;
             }
+
+            var locomotion = new GameObject("Locomotion");
+            locomotion.transform.SetParent(rig.transform, false);
+            var mediator = locomotion.AddComponent<UnityEngine.XR.Interaction.Toolkit.Locomotion.LocomotionMediator>();
+            var transformer = locomotion.GetComponent<UnityEngine.XR.Interaction.Toolkit.Locomotion.XRBodyTransformer>();
+            transformer.xrOrigin = xrOrigin;
+            transformer.useCharacterControllerIfExists = true;
+
+            var turn = new GameObject("Turn");
+            turn.transform.SetParent(locomotion.transform, false);
+            var snapTurn = turn.AddComponent<UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning.SnapTurnProvider>();
+            snapTurn.mediator = mediator;
+            snapTurn.turnAmount = 45f;
+            var continuousTurn = turn.AddComponent<UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning.ContinuousTurnProvider>();
+            continuousTurn.mediator = mediator;
+            continuousTurn.turnSpeed = 60f;
+
+            var move = new GameObject("Move");
+            move.transform.SetParent(locomotion.transform, false);
+            var moveProvider = move.AddComponent<UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.ContinuousMoveProvider>();
+            moveProvider.mediator = mediator;
+            moveProvider.moveSpeed = 2.5f;
+            moveProvider.forwardSource = cameraObject.transform;
+
+            var teleportation = new GameObject("Teleportation");
+            teleportation.transform.SetParent(locomotion.transform, false);
+            teleportation.AddComponent<UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation.TeleportationProvider>().mediator = mediator;
 
             AssetDatabase.EnsureFolderChain(folder);
             PrefabUtility.SaveAsPrefabAsset(rig, path);

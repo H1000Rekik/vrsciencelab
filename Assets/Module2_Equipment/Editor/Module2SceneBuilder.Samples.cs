@@ -120,6 +120,15 @@ namespace VRScienceLab.Module2.EditorTools
                 }
             }
 
+            // A hand can only grab what its ray or its sphere can hit: at least one solid collider is required.
+            bool hasSolidCollider = false;
+            foreach (Collider collider in go.GetComponentsInChildren<Collider>())
+            {
+                if (!collider.isTrigger) hasSolidCollider = true;
+            }
+
+            if (!hasSolidCollider) Debug.LogError($"[Module2SceneBuilder] '{go.name}' has no solid collider, so it cannot be grabbed. Add its collider before MakeGrabbable.", go);
+
             var grab = go.AddComponent<XRGrabInteractable>();
             grab.useDynamicAttach = true;
             grab.throwOnDetach = true;

@@ -22,6 +22,9 @@ and every scientific behavior is a simple documented model (see section 10).
 > with grabbable glassware, and the robot control screen was repaired. See
 > [`STATION_CABINET_ROBOT.md`](STATION_CABINET_ROBOT.md). The `HotPlate` and `StopwatchTimer`
 > scripts described below are unchanged; only their housing is shared.
+>
+> **VR mechanics (locomotion, teleportation, grab, socket).** What is in the scene, the editor
+> steps to prepare a PC and the demonstration script are in [section 14](#14-demo-setup-locomotion-teleportation-grab-socket).
 
 Contents
 
@@ -38,6 +41,7 @@ Contents
 11. [Integrating the module into the group project](#11-integrating-the-module-into-the-group-project)
 12. [Requirement-to-implementation mapping](#12-requirement-to-implementation-mapping)
 13. [Testing](#13-testing)
+14. [Demo setup: locomotion, teleportation, grab, socket](#14-demo-setup-locomotion-teleportation-grab-socket)
 
 ---
 
@@ -90,8 +94,10 @@ Other one-time project settings:
 * **Active Input Handling**: Edit > Project Settings > Player > Other Settings > Active Input
   Handling = *Input System Package (New)* (or *Both*). Unity asks to restart the editor the
   first time the Input System package is installed.
-* **Interaction Layers** (only if you use teleportation from the Starter Assets): Project
-  Settings > XR Interaction Toolkit > Interaction Layers, name layer 31 `Teleport`.
+* **Interaction Layers**: Project Settings > XR Interaction Toolkit > Interaction Layers,
+  layer 31 must be named `Teleport`. The floor and the teleport anchors are on this layer, which
+  is the one the Starter Assets Teleport Interactor selects. *Build Lab Scene* names the layer
+  when it is still empty and logs an error when it carries another name.
 
 All XR APIs used are XRI 3.x APIs: `UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable`,
 `XRGrabInteractable`, `UnityEngine.XR.Interaction.Toolkit.XRInteractionManager`,
@@ -162,16 +168,22 @@ Things you may want to adjust on the rig:
 * **Tracking Origin Mode** (`XR Origin` component): `Floor` for a standing experience with a
   headset, `Device` plus a Camera Y Offset of about 1.6 m if the device does not report a
   floor height.
-* **Locomotion**: the rig includes teleport and snap turn. They are harmless for Module 2 but
-  can be disabled on the `Locomotion` child if the group's shared rig does not use them.
+* **Locomotion**: the rig's `Locomotion` child carries continuous move, snap turn and the
+  teleportation provider. Module 2 uses all three (section 14); the builder checks them after
+  instantiating the rig and prints `[Module2] Locomotion check: ...` in the Console.
 * **Shared rig**: if the team agrees on a common XR rig prefab, delete `XR Origin (XR Rig)`
   from the scene and drop the shared prefab in. The only requirements are: a camera, at
   least one interactor able to **select** (ray or near-far), an `XR Interaction Manager`
-  somewhere in the scene, and an `EventSystem` with an `XR UI Input Module`.
+  somewhere in the scene, and an `EventSystem` with an `XR UI Input Module`. For teleportation
+  the shared rig also needs a `TeleportationProvider` and a ray interactor on interaction
+  layer 31; assign the provider to the floor's *Teleportation Area* and to the three anchors.
 
 If the Starter Assets are not imported when the builder runs, it falls back to the minimal
-`GameObject > XR > XR Origin (VR)` rig (camera only, no controllers) and logs a warning.
-Import the sample and run the builder again to get controllers.
+`GameObject > XR > XR Origin (VR)` rig (camera only, no controllers) and logs an **error**:
+without controllers nothing can be grabbed and there is no teleport ray. The builder still adds
+a `CharacterController`, a continuous move provider, a snap turn provider and a teleportation
+provider to that rig, bound directly to the controller thumbsticks, so the scene stays coherent.
+Import the sample and run the builder again to get the real rig.
 
 ### Headset preparation (OpenXR)
 
@@ -417,6 +429,9 @@ the module specification, the file/method that implements it, and how it is veri
   `Module2InstrumentTests` (12 tests) covers the state machines, the kg→g conversion, tare,
   the temperature clamp, pause/resume/reset, sample detection, missing samples and button
   debouncing. One test uses PhysX trigger events and one uses real frame time.
+  `Module2VRMechanicsTests` (6 tests) loads the generated scene and covers the four VR
+  mechanics: teleportation area and anchors (including a real teleport to the cabinet anchor),
+  locomotion providers and `CharacterController`, socket sizes, grabbable objects.
 * **Manual**: follow `TEST_CHECKLIST.md` (instrument by instrument, VR interaction, state
   transitions, missing references, repeated presses).
 * **Outside Unity**: `Tools/CompileCheck/run-compile-check.ps1` compiles every module script
@@ -425,3 +440,75 @@ the module specification, the file/method that implements it, and how it is veri
   This was the verification available while writing the module on a machine without the
   Unity editor; it checks C# correctness and the instrument logic, not Unity-specific
   behavior such as physics, rendering or the real XRI components.
+
+## 14. Demo setup: locomotion, teleportation, grab, socket
+
+The four VR mechanics of the module and where they come from:
+
+| Mechanic | In the scene | Built by |
+|---|---|---|
+| **Locomotion** | Continuous move on the left thumbstick, snap turn (45°) on the right thumbstick, a `CharacterController` on the XR Origin so walls and benches stop the user. | Starter Assets rig; `Module2SceneBuilder.Locomotion.cs > EnsureLocomotion` checks it, adds what is missing and logs one summary line |
+| **Teleportation** | The floor is a `TeleportationArea`. Three `TeleportationAnchor`s (cyan discs) stand in front of the digital scale, the heating station and the storage cabinet and turn the user toward the equipment. Benches, cabinets and walls are not destinations: the ray turns red on them. | `Module2SceneBuilder.Locomotion.cs > AddTeleportationArea`, `BuildTeleportAnchors` |
+| **Grab** | Samples, weights, the ball, the 23 objects of the cabinet and the bench test tube are `XRGrabInteractable`s with a `Rigidbody` and a solid collider. | `Module2SceneBuilder.Samples.cs > MakeGrabbable` |
+| **Socket** | `LabwareSocket` (`XRSocketInteractor`, accepts test tubes only): six in the cabinet's test tube rack (five tubes, one free hole) and two in the **tube stand on the workbench**, between the scale and the heating station (one tube, one free hole). Trigger radius 3 cm. | `Module2SceneBuilder.Cabinet.cs > CreateTestTubeRack`, `BuildBenchTubeStand` |
+
+Destinations and the *Teleport Interactor* of the rig meet on **interaction layer 31, named
+`Teleport`**. The hands' Near-Far Interactors select the `Default` layer only, so a hand never
+grabs the floor and the teleport ray never grabs a beaker.
+
+### Editor steps (once per PC, in this order)
+
+1. Open the project with Unity 6000.3.x. Answer **Yes** when Unity asks to enable the new Input
+   System backends (the editor restarts).
+2. **Window > Package Manager > XR Interaction Toolkit > Samples**: import **Starter Assets** and
+   **XR Device Simulator**. (*VR Science Lab > Module 2 > Set Up Project* does both imports.)
+3. **VR Science Lab > Module 2 > Set Up Project**, then **Validate Project Setup**: the Console
+   must say *Project setup looks complete*.
+4. **Edit > Project Settings > XR Plug-in Management**: enable **OpenXR** on the PC tab (and on
+   the Android tab for a standalone Quest build). In *OpenXR*, add the interaction profile of
+   your controllers (for example *Oculus Touch Controller Profile*). Then
+   **Project Validation > Fix All**.
+5. **Edit > Project Settings > XR Interaction Toolkit > Interaction Layers**: layer 31 must be
+   named `Teleport`. *Fix All* (step 4) and *Build Lab Scene* both name it when it is empty.
+6. **VR Science Lab > Module 2 > Build Lab Scene**. The Console must show, without any red error:
+   `[Module2] Locomotion check: Move=OK Turn=OK Teleport=OK CharacterController=OK LeftHand=OK RightHand=OK TeleportRay=OK Destinations=4`
+   A red *'Starter Assets' sample is not imported* error means step 2 was skipped: the scene
+   then has no controllers, so nothing can be grabbed or teleported to.
+7. Check in the Hierarchy: `Environment/Architecture/Floor` has a *Teleportation Area* whose
+   *Interaction Layer Mask* is `Teleport`; `Teleport Anchors` has three children;
+   `XR Origin (XR Rig)/Locomotion` has `Move`, `Turn` and `Teleportation`; `Bench Tube Stand`
+   is on the workbench.
+8. **Window > General > Test Runner > PlayMode > Run All**: 48 tests, all green. The six
+   `Module2VRMechanicsTests` cover the four mechanics (one of them really teleports the rig to
+   the cabinet anchor).
+9. Commit the configuration so the next PC starts from it:
+   `git add ProjectSettings Packages Assets` (this includes the `.meta` files, `Assets/XRI`
+   and `Assets/Samples`), then commit.
+
+### Demonstration with the headset (about three minutes)
+
+Starter Assets controls: **left stick** = move, **right stick left / right** = snap turn,
+**right stick forward** = aim the teleport arc, release = teleport, **Grip** = grab / press.
+
+1. *Locomotion* – walk along the workbench with the left stick, turn with the right stick,
+   walk into the bench: the body stops.
+2. *Teleportation (area)* – push the right stick forward, aim at the open floor (the arc is
+   valid), release. Aim at the workbench or a wall: the arc is invalid and nothing happens.
+3. *Teleportation (anchors)* – aim at the cyan disc in front of the storage cabinet and
+   release: you arrive on the disc, facing the cabinet. The discs in front of the scale and the
+   heating station bring you back.
+4. *Grab* – take a brass weight or a beaker with Grip, put it on the scale (switched on), throw
+   the red ball.
+5. *Socket* – at the tube stand between the scale and the heating station, take the test tube
+   out of its hole and release it over the free hole: it snaps in upright. For the six-hole
+   rack, open the cabinet (Grip on a door, or the **C** key) and do the same.
+
+Things to know before the session:
+
+* The rack holes and the stand accept **cabinet test tubes** only. The *Test tube* created from
+  the sample screen stands in a square holder and is refused, like a beaker.
+* With two neighbouring holes of the rack free, a tube released between them is taken by one of
+  the two, not necessarily the nearer one. Release it above the centre of the hole you want.
+* Without a headset the XR simulator moves the *simulated headset* with W A S D; that is not the
+  rig's locomotion. Use the simulator's controller mode (thumbstick) to show move, turn and
+  teleport, or show these three with the headset.

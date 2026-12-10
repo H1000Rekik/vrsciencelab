@@ -4,6 +4,7 @@
     "references": [
         "VRScienceLab.Module2.Runtime",
         "Unity.XR.Interaction.Toolkit",
+        "Unity.XR.CoreUtils",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "Unity.TextMeshPro",

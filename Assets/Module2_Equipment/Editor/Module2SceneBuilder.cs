@@ -27,6 +27,7 @@ namespace VRScienceLab.Module2.EditorTools
     ///   Module2SceneBuilder.Robot.cs        laboratory assistant robot and its stations
     ///   Module2SceneBuilder.Interface.cs    monitors and UI panels
     ///   Module2SceneBuilder.Player.cs       XR rig, scientist avatar, input helpers
+    ///   Module2SceneBuilder.Locomotion.cs   teleportation area and anchors, locomotion check of the rig
     ///
     /// Menu: VR Science Lab > Module 2 > Build Lab Scene.
     /// Command line: Unity.exe -batchmode -projectPath &lt;path&gt;
@@ -71,6 +72,7 @@ namespace VRScienceLab.Module2.EditorTools
             public WelcomePanel WelcomePanel;
             public ScientistAvatar Avatar;
             public GameObject XRRig;
+            public int TeleportLayers; // interaction layer mask of the teleport destinations
         }
 
         private struct DisplayParts
@@ -113,8 +115,10 @@ namespace VRScienceLab.Module2.EditorTools
             Transform systems = new GameObject("Lab Systems").transform;
             BuildSamples(context, systems);
             BuildCabinetContents(context);
+            BuildBenchTubeStand(context);
             BuildRobot(context);
             BuildLabSystems(context, systems);
+            BuildTeleportAnchors(context);
 
             BuildXRSetup(context);
             BuildAvatar(context);
@@ -175,6 +179,13 @@ namespace VRScienceLab.Module2.EditorTools
             if (FindSimulatorPrefab() == null)
             {
                 Debug.LogWarning("[Module 2 validation] No simulator sample found. Run VR Science Lab > Module 2 > Set Up Project, or Package Manager > XR Interaction Toolkit > Samples > XR Device Simulator > Import.");
+                ok = false;
+            }
+
+            if (UnityEngine.XR.Interaction.Toolkit.InteractionLayerMask.GetMask(TeleportLayerName) == 0)
+            {
+                Debug.LogWarning("[Module 2 validation] Interaction layer 31 is not named 'Teleport' (Project Settings > XR Interaction Toolkit > Interaction Layers). " +
+                                 "Build Lab Scene names it when the layer is still empty; teleportation needs it.");
                 ok = false;
             }
 

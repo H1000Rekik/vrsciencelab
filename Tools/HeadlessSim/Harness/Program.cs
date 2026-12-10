@@ -24,7 +24,10 @@ internal static class Program
 
         bool skipTests = args.Contains("--skip-tests");
         bool skipBuild = args.Contains("--skip-build");
-        bool starterAssets = args.Contains("--starter-assets");
+        // The demonstration project has the XRI Starter Assets imported, so that is the default.
+        // --no-starter-assets runs the builder's fallback (rig without controllers) instead.
+        bool starterAssets = !args.Contains("--no-starter-assets");
+        ExpectStarterAssetsErrors = !starterAssets;
         LogCapture.Verbose = args.Contains("--verbose");
         string testFilter = ValueOf(args, "--tests");
         string workingDirectory = ValueOf(args, "--workdir") ?? Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "project");
@@ -109,6 +112,16 @@ internal static class Program
     }
 
     // ------------------------------------------------------------------ 1. Edit mode: build the scene
+    /// <summary>True when the run deliberately builds the scene without the Starter Assets sample.</summary>
+    public static bool ExpectStarterAssetsErrors { get; private set; }
+
+    // Without the sample the builder must complain loudly: these two errors are the expected outcome.
+    private static bool IsStarterAssetsError(string message)
+    {
+        return message.Contains("'Starter Assets' sample is not imported") ||
+               (message.StartsWith("[Module2] Locomotion check:") && message.Contains("Missing:"));
+    }
+
     private static bool BuildScene(List<string> failures)
     {
         Console.WriteLine();
@@ -142,7 +155,16 @@ internal static class Program
         int errors = LogCapture.Count(LogKind.Error, logStart) + LogCapture.Count(LogKind.Exception, logStart);
         int warnings = LogCapture.Count(LogKind.Warning, logStart);
         Console.WriteLine($"    builder {(completed ? "completed" : "ABORTED")}: {errors} error(s), {warnings} warning(s), {LogCapture.Count(LogKind.Log, logStart)} log message(s)");
-        foreach (LogEntry entry in LogCapture.Since(logStart, LogKind.Error, LogKind.Exception)) failures.Add("Build " + entry.Kind + ": " + FirstLine(entry.Message));
+        foreach (LogEntry entry in LogCapture.Since(logStart, LogKind.Error, LogKind.Exception))
+        {
+            if (ExpectStarterAssetsErrors && IsStarterAssetsError(entry.Message))
+            {
+                Console.WriteLine("    expected without the Starter Assets: " + FirstLine(entry.Message));
+                continue;
+            }
+
+            failures.Add("Build " + entry.Kind + ": " + FirstLine(entry.Message));
+        }
 
         string scenePath = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
         Console.WriteLine($"    saved scene: {(string.IsNullOrEmpty(scenePath) ? "(none)" : scenePath)}, assets in memory: {UnityEditor.AssetDatabase.SimAssetCount}");

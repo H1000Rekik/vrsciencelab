@@ -32,6 +32,9 @@ namespace VRScienceLab.Module2.EditorTools
 
         private static readonly HashSet<string> savedLabwarePrefabs = new HashSet<string>();
 
+        // Radius of the trigger sphere of a tube socket: a 6 cm target is easy to hit with a hand in VR.
+        private const float RackSocketRadius = 0.03f;
+
         // ------------------------------------------------------------------
         // Cabinet: carcass, shelves, doors
         // ------------------------------------------------------------------
@@ -517,6 +520,12 @@ namespace VRScienceLab.Module2.EditorTools
 
             labware = FinishLabwareWithoutPrefab(root, "Test tube rack", LabwareKind.TestTubeRack, 0f, 0.25f, plastic);
 
+            // The rack is grabbed by its solid body only. The trigger spheres of the holes (added below)
+            // belong to the sockets and are never part of the rack's grab colliders.
+            var rackGrab = root.GetComponent<XRGrabInteractable>();
+            rackGrab.colliders.Clear();
+            rackGrab.colliders.AddRange(root.GetComponents<BoxCollider>());
+
             // Sockets: created after the grabbable so the rack's Rigidbody already exists.
             var slots = new Object[holes];
             for (int i = 0; i < holes; i++)
@@ -524,7 +533,7 @@ namespace VRScienceLab.Module2.EditorTools
                 GameObject slot = CreateChild("Slot " + (i + 1), root.transform, new Vector3(firstHole + i * pitch, 0.05f, 0f));
                 var trigger = slot.AddComponent<SphereCollider>();
                 trigger.isTrigger = true;
-                trigger.radius = 0.02f;
+                trigger.radius = RackSocketRadius;
 
                 Transform attach = CreateChild("Attach", slot.transform, new Vector3(0f, tubeRest - 0.05f, 0f)).transform;
                 var socket = slot.AddComponent<LabwareSocket>();
@@ -540,6 +549,82 @@ namespace VRScienceLab.Module2.EditorTools
             savedLabwarePrefabs.Add("TestTubeRack");
             SaveAsPrefab(root, LabwarePrefabFolder, "TestTubeRack");
             return rack;
+        }
+
+        // ------------------------------------------------------------------
+        // Bench tube stand (sockets within arm's reach)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Two-hole tube stand on the main workbench, halfway between the digital scale and the
+        /// heating station. Each hole is a LabwareSocket: the first one holds a test tube when the
+        /// session starts, the second one is free. The socket mechanic can be shown at once,
+        /// without opening the storage cabinet. The stand itself is fixed to the bench.
+        /// </summary>
+        private static void BuildBenchTubeStand(BuildContext context)
+        {
+            if (context.Scale == null || context.HeatingStation == null) return;
+
+            Palette palette = context.Palette;
+            PhysicsMaterial glass = CreatePhysicsMaterial("Glass", 0.35f, 0.45f, 0.05f);
+
+            const int holes = 2;
+            const float pitch = RackSocketRadius * 2f; // neighbouring socket triggers touch but do not overlap
+            const float length = 0.13f, depth = 0.06f, baseHeight = 0.012f, topHeight = 0.075f;
+            const float tubeRest = 0.013f; // height of a tube's lowest point above the stand origin
+            const float slotHeight = 0.05f;
+
+            float x = (context.Scale.transform.position.x + context.HeatingStation.transform.position.x) * 0.5f;
+            Transform group = CreateRoot("Bench Tube Stand", null, new Vector3(x, BenchTopHeight, InstrumentRowZ - 0.1f)).transform;
+            GameObject stand = CreateChild("Stand", group, Vector3.zero);
+            Transform visual = CreateChild("Visual", stand.transform, Vector3.zero).transform;
+
+            Bevel("Base", visual, Vector3.zero, new Vector3(length, baseHeight, depth), 0.006f, 0.002f, palette.RackPlastic);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Box("End Plate", visual, new Vector3(side * (length * 0.5f - 0.004f), (baseHeight + topHeight + 0.004f) * 0.5f, 0f), new Vector3(0.008f, topHeight + 0.004f - baseHeight, depth - 0.006f), palette.RackPlastic, false);
+                Box("Top Rail", visual, new Vector3(0f, topHeight, side * 0.0165f), new Vector3(length - 0.016f, 0.006f, 0.009f), palette.RackPlastic, false);
+            }
+
+            float firstHole = -pitch * (holes - 1) * 0.5f;
+            Box("Top Divider", visual, new Vector3(0f, topHeight, 0f), new Vector3(0.006f, 0.006f, 0.024f), palette.RackPlastic, false);
+            CreateText("Stand Label", visual, new Vector3(0f, baseHeight * 0.5f, -depth * 0.5f - 0.0006f), Vector3.zero, "TUBE STAND", 0.07f, Color.white, new Vector2(0.11f, 0.009f), TMPro.FontStyles.Bold);
+
+            // Solid colliders: the base and the two end plates (same layout as the cabinet rack).
+            var baseCollider = stand.AddComponent<BoxCollider>();
+            baseCollider.center = new Vector3(0f, baseHeight * 0.5f, 0f);
+            baseCollider.size = new Vector3(length, baseHeight, depth);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var endCollider = stand.AddComponent<BoxCollider>();
+                endCollider.center = new Vector3(side * (length * 0.5f - 0.004f), (baseHeight + topHeight + 0.004f) * 0.5f, 0f);
+                endCollider.size = new Vector3(0.008f, topHeight + 0.004f - baseHeight, depth - 0.006f);
+            }
+
+            for (int i = 0; i < holes; i++)
+            {
+                float holeX = firstHole + i * pitch;
+                NoShadows(Lathe("Seat", visual, "RackSeat", RingProfile(0.0115f, 0.008f, 0.0012f), new Vector3(holeX, baseHeight, 0f), palette.DarkPlastic, 16));
+
+                GameObject slot = CreateChild("Slot " + (i + 1), stand.transform, new Vector3(holeX, slotHeight, 0f));
+                var trigger = slot.AddComponent<SphereCollider>();
+                trigger.isTrigger = true;
+                trigger.radius = RackSocketRadius;
+
+                Transform attach = CreateChild("Attach", slot.transform, new Vector3(0f, tubeRest - slotHeight, 0f)).transform;
+                var socket = slot.AddComponent<LabwareSocket>();
+                socket.attachTransform = attach;
+                socket.recycleDelayTime = 0.5f;
+
+                if (i == 0)
+                {
+                    // One tube waits in the first hole; the second hole is the free target.
+                    Labware tube = CreateTestTube(palette, glass, group, "TestTube_Bench", "Test tube (bench stand)", palette.LiquidGreen, 0.5f, 30f, attach.position, attach.rotation);
+                    socket.startingSelectedInteractable = tube.GetComponent<XRGrabInteractable>();
+                }
+
+                EditorUtility.SetDirty(socket);
+            }
         }
 
         // Same as FinishLabware, for objects that still get more components before being saved as a prefab.
